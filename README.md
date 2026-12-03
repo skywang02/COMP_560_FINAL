@@ -51,6 +51,7 @@ src/run.py       the experiments
 src/report.py    table and figures for the paper
 results/         experiment output (CSV)
 paper/           the paper, its table and figures
+presentation/    the slides (PowerPoint)
 ```
 
 ## Credits
