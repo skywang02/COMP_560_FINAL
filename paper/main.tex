@@ -1,0 +1,173 @@
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2023}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage{graphicx}
+
+\title{Performance of Probabilistic Classifiers\\on CDC Diabetes Health Indicators}
+
+\author{%
+  Sky Wang \\ PID 730774192
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Risk scores that inform health policy should be interpretable, and the predictions of deep networks and gradient-boosted trees are hard to interpret.
+We ask what transparent, ``glass-box'' statistical models give up in predictive accuracy and calibration in return for interpretability.
+We measure performance and robustness on a single health-related task: predicting diabetes from the answers of 253{,}680 U.S.\ adults to a 21-question health survey.
+We compare four models on this task: naive Bayes, tree-augmented naive Bayes (TAN), logistic regression and a multilayer perceptron (MLP).
+Accuracy is measured by AUROC, which scores whether a model assigns greater risk to a risk profile whose respondents have more diabetes than to a profile whose respondents have less.
+It is also measured by negative log-likelihood and expected calibration error, which penalize an assigned risk that does not match the observed rate of diabetes for that risk profile in the data.
+To account for the fact that real-world data is often messy, we hide up to 20 of the 21 answers at random at test time and measure the results separately.
+Our results show that logistic regression is nearly as accurate as the MLP (AUROC 0.826 against 0.827) and that both are well calibrated; naive Bayes and TAN rank respondents almost as well (0.810 and 0.818) but are overconfident.
+With answers missing, TAN sums them out exactly and overtakes mean imputation in the other models once 8 of the 21 answers are missing.
+An MLP trained on randomly masked inputs, however, is ahead of TAN while up to 10 answers are missing and at most 0.002 AUROC behind it beyond that.
+\end{abstract}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+
+Questionnaire-based risk scores are used to screen for diabetes and to determine treatment and next steps.
+Deep networks and gradient-boosted trees produce predictions that are hard to interpret, which makes them hard for policy makers and action takers to act on \citep{rudin2019stop}.
+``Glass-box'' models are transparent and produce statistically interpretable results.
+
+Transparency is not enough.
+These models output a probability, which is useful only if it is \emph{calibrated}, or in layman's terms, trustworthy: of the respondents given a 30\% risk, about 30\% should have the condition.
+A risk assessment should also be available for incomplete questionnaires; a respondent who skips a question or has poor penmanship should still receive the best risk assessment possible.
+
+We measure accuracy and both of these properties on the CDC Diabetes Health Indicators data \citep{cdc2015brfss,teboul2021diabetes}, comparing two Bayesian networks, naive Bayes (NB) and tree-augmented naive Bayes (TAN), and logistic regression (LR) against a multilayer perceptron (MLP), the least transparent of the four and a stand-in for a deep learning model.
+All models are fed identically encoded inputs, so preprocessing is controlled for and differences come primarily from the model family.
+Our findings show that LR gives up very little accuracy compared to the less interpretable MLP; the Bayesian networks, the most interpretable family of models, also perform well but are overconfident, with NB assigning a mean risk of 97\% to a group of respondents of whom 47\% have diabetes.
+Their exact handling of missing answers beats imputation but not an MLP trained on masked inputs.
+
+% ---------------------------------------------------------------------------
+\section{Related work}
+
+Related work shows that naive Bayes is good at deciding but bad at assigning the correct probability: compared to other models, it is good at deciding whether a respondent has diabetes, but not at determining the probability that they do.
+It assumes that the features are independent given the class; it is competitive under zero-one loss \citep{domingos1997optimality} but pushes its probabilities toward 0 and 1 \citep{zadrozny2001obtaining,niculescu2005predicting}.
+TAN \citep{friedman1997bayesian} can be interpreted as naive Bayes with a per-feature correction: by construction, every feature also depends on one other feature, along a tree found by the algorithm of \citet{chow1968approximating}.
+On a tree, inference with unobserved features is exact and linear in the number of features \citep{pearl1988probabilistic,koller2009probabilistic}, which is why TAN is expected to be robust when features are missing from a respondent's answers.
+\citet{ng2001discriminative} show that LR has a lower asymptotic error than NB, which approaches its own asymptote from fewer examples; our 162{,}356 training rows are at the large-sample end of that comparison.
+For missing values at prediction time, \citet{saar2007handling} compare imputation with reduced models trained on the observed features only, one per pattern of missing features; marginalization and mask training obtain them from a single model.
+BRFSS data have been used for diabetes risk models \citep{xie2019building}.
+
+% ---------------------------------------------------------------------------
+\section{Data and protocol}
+
+\paragraph{Data.}
+We use the cleaned version of the 2015 CDC Behavioral Risk Factor Surveillance System (BRFSS) survey published by \citet{teboul2021diabetes}, as mirrored by \citet{uci891}: 253{,}680 respondents, 21 features and a binary target (prediabetes or diabetes, 13.9\% of respondents).
+Fourteen features are binary and are encoded as such.
+General health (5 buckets: excellent, very good, good, fair, poor), age (13 buckets: 18--24, then five-year groups up to 75--79, then 80 and over) and income (8 buckets: under \$10k, \$10--15k, \$15--20k, \$20--25k, \$25--35k, \$35--50k, \$50--75k, \$75k and over) are already bucketed and are encoded by numbering the buckets.
+Education merges its two lowest levels (5 buckets: up to grade 8, grades 9--11, high school graduate, some college, college graduate); body-mass index is cut into 6 buckets (under 19, 19--24, 25--29, 30--34, 35--39, 40 and over); and the days of poor mental and of poor physical health in the past month are each cut into 4 buckets (0, 1--13, 14--29, 30).
+These bins were fixed in advance and give 73 categories; every model is fed this identical encoding, the Bayesian networks as category numbers and LR and the MLP as a one-hot vector $x \in \{0,1\}^{73}$.
+
+\paragraph{Protocol and metrics.}
+A stratified random train/validation/test split of 64\%, 16\% and 20\% gives 162{,}356 training, 40{,}588 validation and 50{,}736 test respondents.
+Every model is fit on the training set, and its one hyperparameter is chosen to minimize the negative log-likelihood (NLL) on the validation set; the final figures are the trained model's performance on the test set.
+AUROC scores the models on general accuracy, that is, how well they rank respondents by risk, while NLL also scores how accurate the assigned risk value is.
+The expected calibration error (ECE) \citep{naeini2015obtaining,guo2017calibration} isolates calibration, or the accuracy of the risk score (diabetes probability) the model reports.
+Concretely, test respondents are sorted by risk score into 15 equal-size bins, and ECE is the average absolute gap between a bin's mean risk score and its observed diabetes rate.
+Intervals are 95\% percentile bootstrap intervals over test respondents \citep{efron1993introduction}, with 1{,}000 resamples shared by all models so that differences are paired.
+The MLP is trained with 5 seeds (random initializations), and we report the mean of the five models' metrics on the test set.
+A baseline (\emph{prior}) predicts the training base rate for everyone.
+
+% ---------------------------------------------------------------------------
+\section{Models}
+
+\paragraph{Naive Bayes.}
+Every answer casts a separate vote for or against diabetes, and the votes are added up.
+Formally, $P(y \mid x) \propto P(y) \prod_i P(x_i \mid y)$.
+In code it is a prior and a $2 \times 73$ table $P(x_i{=}a \mid y) = (N(a,y)+\alpha)/(N(y)+\alpha K_i)$, where $N$ counts training rows and $K_i$ is the number of categories of feature $i$; the smoothing $\alpha \in \{0.1, 1, 10\}$ is tuned (10 selected).
+
+\paragraph{TAN.}
+Naive Bayes in which every answer also takes one other answer into account, so overlapping answers are not counted twice.
+Formally, $P(y \mid x) \propto P(y) \prod_i P(x_i \mid x_{\mathrm{pa}(i)}, y)$, where the parents $\mathrm{pa}(i)$ form the maximum-weight spanning tree under conditional mutual information $I(X_i; X_j \mid Y)$, rooted at the feature with the largest $I(X_i; Y)$.
+In code the tree is grown by Prim's algorithm; each feature stores a $2 \times K_{\mathrm{pa}(i)} \times K_i$ table smoothed as in NB ($\alpha = 0.1$ selected).
+
+\paragraph{Logistic regression.}
+Every possible answer adds or subtracts points, and the total becomes a probability.
+Formally, $P(y{=}1 \mid x) = \sigma(w^\top x + b)$.
+In code it is $w \in \mathbb{R}^{73}$ and a bias $b$, fit by Newton's method on the mean NLL plus $(\lambda/2n)\lVert w\rVert^2$; $\lambda \in \{0.01, 0.1, 1, 10, 100\}$ is tuned (1 selected).
+
+\paragraph{MLP.}
+The answers are combined into 64 intermediate scores, then scored by the same point system; answers can interact, but no single weight can be read.
+Formally, $P(y{=}1 \mid x) = \sigma(w_2^\top \max(0, W_1^\top x + b_1) + b_2)$.
+In code it is $W_1 \in \mathbb{R}^{73 \times 64}$, $b_1, w_2 \in \mathbb{R}^{64}$ and $b_2$, He-initialized \citep{he2015delving} and trained by hand-written backpropagation \citep{rumelhart1986learning} and minibatch SGD (learning rate 0.1, batch size 256) for up to 50 epochs; the epoch with the lowest validation NLL is kept (31 to 38 by seed).
+
+\paragraph{Missing answers.}
+A Bayesian network sums out missing answers (\emph{marg}): NB drops their factors, and TAN passes sum-product messages on its tree, where for each class, from the leaves to the root, node $i$ sends its parent $m_i(b) = \sum_a P(x_i{=}a \mid x_{\mathrm{pa}(i)}{=}b, y)\, e_i(a) \prod_{c \in \mathrm{ch}(i)} m_c(a)$, with $e_i$ the indicator of the observed value, or all ones if $x_i$ is missing.
+LR and the MLP need a complete input: \emph{mean imputation} (\emph{mean}) replaces the one-hot block of a missing answer with training category frequencies, and \emph{mask training} (\emph{mask}) trains a second MLP on five copies of every training row, each with $k$ random answers hidden ($k$ uniform on $\{0, \dots, 20\}$), with hidden blocks set to zero and 21 extra inputs flagging them.
+
+% ---------------------------------------------------------------------------
+\section{Results}
+
+\begin{table}[t]
+  \caption{Complete answers: results on the 50{,}736 test respondents. Brackets are 95\% bootstrap intervals. The MLP row is the mean of 5 seeds.}
+  \label{tab:main}
+  \centering
+  \small
+  \input{table1}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.40\linewidth]{figures/reliability.pdf}\hfill
+  \includegraphics[width=0.40\linewidth]{figures/missing_features.pdf}
+  \caption{\textbf{Left:} reliability with complete answers in 15 equal-size bins; a calibrated model lies on the diagonal. \textbf{Right:} test AUROC with $k$ of the 21 answers missing at random, as the difference to TAN with exact marginalization (TAN-marg), whose AUROC is 0.818 at $k=0$, 0.770 at $k=12$ and 0.611 at $k=20$. Bands are 95\% paired bootstrap intervals.}
+  \label{fig:main}
+\end{figure}
+
+\paragraph{Complete answers: ranking.}
+LR and the MLP rank respondents best by diabetes risk and almost equally well (Table~\ref{tab:main}): their AUROC is 0.826 and 0.827.
+Notably, the MLP's standard deviation over seeds is 0.0005: the random initialization matters little, likely because the dataset is large and the answers are predictive of diabetes risk.
+The Bayesian networks follow: LR has an AUROC 0.008 above TAN (paired 95\% interval of the difference $[0.006, 0.010]$) and TAN is 0.008 above NB ($[0.006, 0.010]$), so TAN's greater modeling capacity closes about half of the gap between NB and LR.
+
+\paragraph{Complete answers: calibration.}
+The models rank similarly on calibration, with a notable divergence in magnitude between naive Bayes and the field.
+NB's NLL (0.499) is worse than that of the prior (0.404): as suggested by related work, NB ranks the risk of respondents well but fails to assign accurate risk scores.
+NB is overconfident for both its high-risk and its low-risk buckets (Figure~\ref{fig:main}, left); its highest-risk bucket has a mean predicted diabetes probability of 97\%, when in reality only 47\% have diabetes.
+This is likely due to NB counting overlapping answers as independent evidence.
+TAN models one dependency per feature, which removes most of the calibration catastrophe NB suffers (NLL 0.345; ECE 0.051 against 0.117 for NB), although it is still overconfident for its high-risk respondents.
+LR and the MLP are well calibrated (ECE 0.009 and 0.006).
+
+\paragraph{Missing answers: marginalization against imputation.}
+We hide $k$ of the 21 answers of every test respondent, chosen uniformly at random, for $k = 0, 2, \dots, 20$; Figure~\ref{fig:main} (right) shows the AUROC of each method relative to TAN-marg.
+With few answers missing, the imputed models (LR-mean and MLP-mean) stay ahead of TAN-marg, by 0.005 (LR) and 0.007 (MLP) at $k=2$.
+This lead shrinks with every missing answer and disappears at $k=6$; from $k=8$ on TAN-marg is ahead of both, by 0.014 over LR and 0.010 over the MLP at $k=12$.
+NB-marg trails TAN-marg by 0.008 when nothing is missing and by less at every $k > 0$.
+
+\paragraph{Missing answers: mask training.}
+The mask-trained MLP matches the ordinary MLP when nothing is missing and is ahead of TAN-marg while up to 10 answers are missing, by 0.009 at $k=0$ and 0.003 at $k=10$, with intervals that exclude zero.
+The two are statistically tied for $k = 12$ to $16$, and the MLP is behind by 0.001 at $k=18$ and 0.002 at $k=20$.
+Calibration is also strong: the mask-trained MLP keeps an ECE between 0.005 and 0.008 at every $k$, while mean-imputed LR's grows from 0.009 to 0.064.
+A discriminative model can thus learn what marginalization provides, if it is trained on the kind of missingness that occurs in the test set or, more practically, in deployment.
+The Bayesian network needs no special training: it handles missingness by construction.
+
+% ---------------------------------------------------------------------------
+\section{Discussion and limitations}
+
+For predicting diabetes from a 21-question survey, a transparent model is enough when compared to a shallow MLP standing in for a deep learning model: LR is within 0.002 AUROC of the MLP, and both are well calibrated.
+The Bayesian networks keep up in ranking on both complete and incomplete (missing) answers, and also contribute an interpretable dependency tree that provides auxiliary statistics, although their probabilities are overconfident.
+A number of caveats apply.
+
+\begin{itemize}
+  \item We do not measure interpretability and instead default to the consensus view that simpler statistical models are more interpretable than so-called black-box models.
+  \item We use one dataset, one survey year and one train/test split; the data is self-reported and merges prediabetes with diabetes diagnoses, which limits the generalizability of our results.
+  \item The MLP, our stand-in for deep learning and gradient-boosted models, is small by modern standards (one hidden layer) because of training and iteration costs, and we did not recalibrate or post-process the Bayesian networks \citep{niculescu2005predicting} or the other models, which might have lowered their NLL and ECE.
+\end{itemize}
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

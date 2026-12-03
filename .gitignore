@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.DS_Store
+
+# downloaded by src/data.py on first run
+data/
+
+# LaTeX build products (paper/main.pdf is committed)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
