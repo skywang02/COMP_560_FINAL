@@ -2,6 +2,8 @@
 
 COMP 560 final project (Sky Wang).
 
+**Presentation.** [Video presentation and slides (Google Slides)](https://docs.google.com/presentation/d/12aLkaOBfred9q6qOwQp2cQqaPSrIzlGOmoJxDANAMsA/edit?usp=sharing)
+
 **Question.** Transparent "glass-box" classifiers provide interpretable, actionable results, but what do they give up?
 
 **Setup.** Predict diabetes from 21 survey answers from 253,680 U.S. adults (CDC BRFSS 2015) using naive Bayes, tree-augmented naive Bayes, and logistic regression, with a one-hidden-layer MLP as a baseline and the observed rate of diabetes as context.
